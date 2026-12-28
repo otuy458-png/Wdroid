@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Wdroid Studio</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0b1120; color: #f1f5f9; padding: 14px; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; }
+    h3 { margin: 0 0 10px; font-size: 16px; color: #38bdf8; }
+    input, select, textarea, button {
+      width: 100%; padding: 10px; margin-bottom: 8px; border-radius: 10px;
+      border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px;
+    }
+    textarea { font-family: ui-monospace, monospace; min-height: 150px; }
+    button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
+    button.sec { background: #059669; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .tabs button { margin: 0; background: #1e293b; border: 1px solid #334155; }
+    .tabs button.active { background: #2563eb; border-color: #2563eb; }
+    pre { background: #020617; padding: 10px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <div class="tabs">
+    <button id="t1" class="active" onclick="switchTab('github')">GitHub Pages</button>
+    <button id="t2" onclick="switchTab('termux')">Server (Node/Py)</button>
+  </div>
+
+  <div id="panel-github" class="card">
+    <h3>Tạo & Đẩy Website lên GitHub Pages</h3>
+    <input id="ghOwner" value="otuy4" placeholder="Username GitHub" />
+    <input id="ghRepo" placeholder="Tên Repo đích (vd: web-cua-hai)" />
+    <input id="ghPat" type="password" placeholder="Fine-grained PAT (Contents: Read & write)" />
+    <input id="ghPath" value="index.html" placeholder="Tên file (vd: index.html)" />
+    <textarea id="ghCode" placeholder="Nhập code HTML website của bạn..."><!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web của Hải</title></head>
+<body style="font-family:sans-serif;padding:24px;background:#0f172a;color:#fff">
+  <h1>Xin chào!</h1>
+  <p>Website được tạo bằng app Wdroid.</p>
+</body>
+</html></textarea>
+    <button onclick="pushGithub()">Tạo / Cập nhật lên GitHub</button>
+  </div>
+
+  <div id="panel-termux" class="card" style="display:none">
+    <h3>Host Node.js / Python (127.0.0.1:8080)</h3>
+    <input id="adminTok" type="password" placeholder="Admin Token của Server" />
+    <input id="siteName" placeholder="Tên project (vd: app-node)" />
+    <select id="runtime">
+      <option value="node">Node.js (index.js)</option>
+      <option value="python">Python (app.py)</option>
+      <option value="static">Static HTML (index.html)</option>
+    </select>
+    <input id="gitUrl" placeholder="Link repo GitHub backup (tùy chọn)" />
+    <textarea id="siteCode" placeholder="Code server (để trống dùng mẫu sẵn)"></textarea>
+    <button onclick="deployTermux()">Deploy & Mở Domain</button>
+    <button class="sec" onclick="checkStatus()">Kiểm tra trạng thái</button>
+  </div>
+
+  <pre id="log">Sẵn sàng.</pre>
+
+  <script>
+    const log = (msg) => (document.getElementById("log").textContent = typeof msg === "string" ? msg : JSON.stringify(msg, null, 2));
+
+    function switchTab(mode) {
+      document.getElementById("panel-github").style.display = mode === "github" ? "block" : "none";
+      document.getElementById("panel-termux").style.display = mode === "termux" ? "block" : "none";
+      document.getElementById("t1").classList.toggle("active", mode === "github");
+      document.getElementById("t2").classList.toggle("active", mode === "termux");
+    }
+
+    async function pushGithub() {
+      const owner = document.getElementById("ghOwner").value.trim();
+      const repo = document.getElementById("ghRepo").value.trim();
+      const pat = document.getElementById("ghPat").value.trim();
+      const filePath = document.getElementById("ghPath").value.trim() || "index.html";
+      const content = document.getElementById("ghCode").value;
+      if (!owner || !repo || !pat) return log("Thiếu Owner, Repo hoặc PAT.");
+
+      const api = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
+      const headers = { Authorization: `Bearer ${pat}`, Accept: "application/vnd.github+json" };
+
+      log("Đang đẩy code lên GitHub...");
+      let sha;
+      const getR = await fetch(api, { headers });
+      if (getR.ok) sha = (await getR.json()).sha;
+
+      const bytes = new TextEncoder().encode(content);
+      let bin = "";
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+
+      const putR = await fetch(api, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `Update ${filePath} from Wdroid`, content: btoa(bin), ...(sha ? { sha } : {}) })
+      });
+      log(putR.ok ? `Xong! Link web: https://${owner}.github.io/${repo}/` : await putR.json());
+    }
+
+    async function deployTermux() {
+      const tok = document.getElementById("adminTok").value.trim();
+      const name = document.getElementById("siteName").value.trim();
+      if (!/^[a-z0-9-]{2,30}$/.test(name)) return log("Tên project chỉ gồm a-z, 0-9 và dấu -");
+      log("Đang gửi lệnh tới Server...");
+      try {
+        const res = await fetch("http://127.0.0.1:8080/api/deploy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+          body: JSON.stringify({
+            name,
+            runtime: document.getElementById("runtime").value,
+            git: document.getElementById("gitUrl").value.trim(),
+            code: document.getElementById("siteCode").value
+          })
+        });
+        log(await res.json());
+      } catch (e) {
+        log("Chưa bật server cục bộ 127.0.0.1:8080.");
+      }
+    }
+
+    async function checkStatus() {
+      const tok = document.getElementById("adminTok").value.trim();
+      try {
+        const res = await fetch("http://127.0.0.1:8080/api/status", {
+          headers: { Authorization: "Bearer " + tok }
+        });
+        log(await res.json());
+      } catch (e) {
+        log("Lỗi kết nối server cục bộ.");
+      }
+    }
+  </script>
+</body>
+</html>
