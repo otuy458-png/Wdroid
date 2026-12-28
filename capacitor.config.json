@@ -1,0 +1,9 @@
+{
+  "appId": "com.otuy4.wdroid",
+  "appName": "Wdroid",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "allowNavigation": ["127.0.0.1", "api.github.com"]
+  }
+}
